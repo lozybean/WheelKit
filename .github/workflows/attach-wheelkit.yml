@@ -1,0 +1,26 @@
+name: Attach verified WheelKit 2.0.1 installer
+on:
+  push:
+    branches: ['release-assets/v2.0.1-504198689']
+permissions:
+  contents: write
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify the DMG and upload to the existing draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo=lozybean/WheelKit
+          file=WheelKit-2.0.1-Mac-r2.dmg
+          digest=5ccf234d285b00f2dd4fb3651438fc4a784eb8a3ec17d14ef6dce4e8d5d33649
+          release="repos/$repo/releases/504198689"
+          gh api "$release" | jq -e '.draft and .tag_name == "v2.0.1" and .target_commitish == "5b542821c2dd4b77963f261f10d431c0283c4936" and (.assets | length) == 0'
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$repo/contents/$file?ref=$GITHUB_SHA" > "$file"
+          echo "$digest  $file" | sha256sum --check
+          gh release upload v2.0.1 "$file" --repo "$repo"
+          gh api "$release" | jq -e --arg sha "sha256:$digest" --arg name "$file" '.draft and (.assets | length) == 1 and .assets[0].name == $name and .assets[0].state == "uploaded" and .assets[0].digest == $sha'
