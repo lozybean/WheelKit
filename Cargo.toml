@@ -1,0 +1,43 @@
+[package]
+name = "wheelkit"
+version = "2.0.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+dispatch2 = "0.3"
+objc2 = "0.6"
+objc2-core-graphics = { version = "0.3", default-features = false, features = [
+    "std", "CGEvent", "CGEventTypes", "CGEventSource", "CGError", "CGRemoteOperation", "libc"
+] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = [
+    "std", "block2", "CFRunLoop", "CFMachPort", "CFString"
+] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "std", "NSArray", "NSDictionary", "NSString", "NSURL", "NSUserDefaults", "NSGeometry",
+    "NSObject", "NSNotification", "NSAppleEventManager", "NSAppleEventDescriptor", "objc2-core-services", "NSTimer",
+    "NSRunLoop", "NSDate", "NSValue", "NSError", "block2"
+] }
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std", "NSApplication", "NSRunningApplication", "NSWindow", "NSView", "NSResponder",
+    "NSButton", "NSButtonCell", "NSColor", "NSBox", "NSControl", "NSCell", "NSFont", "NSFontDescriptor",
+    "NSImage", "NSImageView", "NSMenu", "NSMenuItem", "NSSlider", "NSSliderCell",
+    "NSSegmentedControl", "NSSegmentedCell", "NSStatusBar", "NSStatusItem", "NSStatusBarButton",
+    "NSSwitch", "NSText", "NSTextField", "NSWorkspace", "NSGraphics", "NSAccessibilityProtocols",
+    "NSAccessibility", "objc2-core-foundation", "block2"
+] }
+objc2-service-management = { version = "0.3", default-features = false, features = [
+    "std", "SMAppService", "objc2", "objc2-foundation"
+] }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"
+
+[[bench]]
+name = "input"
+harness = false

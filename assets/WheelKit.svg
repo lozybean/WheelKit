@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="blue" x1="20.7%" y1="-10.1%" x2="79.3%" y2="110.1%">
+      <stop stop-color="#1aadff"/><stop offset="1" stop-color="#1436c2"/>
+    </linearGradient>
+    <linearGradient id="wheel" x2="0" y2="1">
+      <stop stop-color="#1aadff"/><stop offset="1" stop-color="#1436c2"/>
+    </linearGradient>
+    <filter id="shadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feGaussianBlur stdDeviation="22"/>
+    </filter>
+  </defs>
+  <rect x="94" y="109" width="836" height="836" rx="196" opacity=".22" filter="url(#shadow)"/>
+  <rect x="94" y="92" width="836" height="836" rx="196" fill="url(#blue)" stroke="white" stroke-opacity=".27" stroke-width="5"/>
+  <rect x="316" y="191" width="392" height="642" rx="196" fill="white"/>
+  <rect x="468" y="277" width="88" height="204" rx="44" fill="url(#wheel)"/>
+  <g stroke="#1436c2" stroke-width="37" stroke-linejoin="round" stroke-linecap="round" fill="none">
+    <path d="M440 551l72 60 72-60" opacity=".46"/>
+    <path d="M440 649l72 60 72-60" opacity=".91"/>
+  </g>
+</svg>
