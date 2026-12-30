@@ -1,4 +1,4 @@
-name: Attach verified WheelKit 2.0.1 installer
+name: Attach the verified WheelKit 2.0.1 DMG
 on:
   push:
     branches: ['release-assets/v2.0.1-504198689']
@@ -6,21 +6,33 @@ permissions:
   contents: write
 jobs:
   attach:
-    runs-on: ubuntu-slim
+    runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Verify the DMG and upload to the existing draft
+      - name: Check release, source revision and installer checksum before attaching
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
           repo=lozybean/WheelKit
-          file=WheelKit-2.0.1-Mac-r2.dmg
-          digest=5ccf234d285b00f2dd4fb3651438fc4a784eb8a3ec17d14ef6dce4e8d5d33649
           release="repos/$repo/releases/504198689"
-          gh api "$release" | jq -e '.draft and .tag_name == "v2.0.1" and .target_commitish == "5b542821c2dd4b77963f261f10d431c0283c4936" and (.assets | length) == 0'
-          gh api "repos/$repo/contents/$file?ref=$GITHUB_SHA" --jq '.content' | base64 --decode > "$file"
-          echo "$digest  $file" | sha256sum --check
-          gh release upload v2.0.1 "$file" --repo "$repo"
-          gh api "$release" | jq -e --arg sha "sha256:$digest" --arg name "$file" '.draft and (.assets | length) == 1 and .assets[0].name == $name and .assets[0].state == "uploaded" and .assets[0].digest == $sha'
+          tag=v2.0.1
+          commit=5b542821c2dd4b77963f261f10d431c0283c4936
+          file=WheelKit-2.0.1-Mac-r2.dmg
+          source=a7409f214ddd3f6ecc44afe4469b3b210e38f506
+          digest=5ccf234d285b00f2dd4fb3651438fc4a784eb8a3ec17d14ef6dce4e8d5d33649
+          gh api "$release" > release.json
+          jq -e --arg tag "$tag" --arg commit "$commit" --arg url "https://github.com/$repo/raw/$source/$file" '
+            .tag_name == $tag and .target_commitish == $commit and
+            (.draft == false) and (.prerelease == false) and (.body | contains($url))
+          ' release.json
+          test "$(gh api "repos/$repo/git/ref/tags/$tag" --jq '.object.sha')" = "$commit"
+          if jq -e '(.assets | length) == 0' release.json; then
+            gh api "repos/$repo/contents/$file?ref=$source" --jq '.content' | base64 --decode > "$file"
+            echo "$digest  $file" | sha256sum --check
+            gh release upload "$tag" "$file" --repo "$repo"
+          fi
+          gh api "$release" | jq -e --arg sha "sha256:$digest" --arg name "$file" '
+            any(.assets[]; .name == $name and .size == 907631 and .state == "uploaded" and .digest == $sha)
+          '
