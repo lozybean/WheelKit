@@ -41,7 +41,7 @@ Quartz 的事件标记决定滚轮分类。高精度鼠标如果被驱动模拟�
 
 ## 在 Mac 上构建
 
-使用 Rust 1.85 或更高版本、Cargo 和 Xcode 命令行工具。在项目根目录执行下面的命令，输出写入独立的 `dist/build.*/` 目录，不改动已安装的应用。
+使用 Rust 1.85 或更高版本、Cargo 和 Xcode 命令行工具，并按[签名与授权](#签名与授权)准备好签名身份。在项目根目录执行下面的命令，输出写入独立的 `dist/build.*/` 目录，不改动已安装的应用。
 
 ```sh
 cargo test --locked
@@ -65,20 +65,29 @@ scripts/build.sh dmg
 | 脚本 | 用途 |
 | --- | --- |
 | [build.sh](scripts/build.sh) | 编译、组装应用、签名并生成 ZIP，可选通用 DMG |
-| [sign.sh](scripts/sign.sh) | 给指定绝对路径下的 WheelKit.app 重新签名并验签 |
+| [sign.sh](scripts/sign.sh) | 固定 2.0.1 的证书和签名要求，签署与校验后续版本 |
 | [package-dmg.sh](scripts/package-dmg.sh) | 仅用已签名的应用制作 HFS+ / UDZO 安装镜像，按版本命名挂载卷并校验文件系统 |
+| [package-signing.sh](scripts/package-signing.sh) | 从原始 2.0.1 r2 镜像生成独立的本机签名工具 ZIP |
 | [compare.sh](scripts/compare.sh) | 在 Mac 上使用两份独立的应用测量 CPU、内存和系统事件延迟 |
 | [package-comparison.sh](scripts/package-comparison.sh) | 将对测工具打包为可选的独立 ZIP |
 
 ### 签名与授权
 
-`build.sh` 默认查找登录钥匙串中的 `WheelKit Local Code Signing`，找不到时会提示并使用临时签名。可显式指定已安装的签名身份，名称或证书指纹均可。指定的身份不可用时构建会失败。
+**后续版本沿用 WheelKit 2.0.1 的签名身份。** 应用标识为 `local.wheelkit.mouse`。每次构建都会重新签署新二进制，核对每个架构的证书和 macOS 指定签名要求。应用内容变化时，代码哈希也会变化。
+
+首次使用时按本机情况选择一种方式。
+
+- 已安装用证书签名的 2.0.1 时，构建脚本会优先读取 `/Applications/WheelKit.app`。如需指定另一个 2.0.1 副本，执行 `scripts/sign.sh --pin "/路径/WheelKit.app"`。这个操作只读取和校验签名。
+- 只有临时签名的 2.0.1 时，解压 `WheelKit-Sign-2.0.1.zip` 并双击「固定签名.command」。工具已带原始 r2 镜像，会用钥匙串中唯一的 `WheelKit Local Code Signing` 身份签署应用副本，保存签名基准，再签署 DMG 并挂载验签。输出在 `~/Downloads/WheelKit-2.0.1.*/WheelKit-2.0.1-signed.dmg`。不会覆盖原应用或更改钥匙串信任设置。
+- 从 2.0.1 源码首次构建时也会在成功签名和验签后保存基准。其他版本无法自行建立新基准。
+
+基准保存在当前用户的 `~/Library/Application Support/WheelKit/signing-2.0.1`，跨项目目录和版本生效。内容是钥匙串身份选择用的 SHA-1、证书 SHA-256 指纹与指定签名要求。私钥始终留在钥匙串中。证书缺失、指纹或签名要求变化时会停止，不能通过 `WHEELKIT_SIGN_IDENTITY` 更换证书或切换到临时签名。换机时需要原来的签名身份，并用已签名的 2.0.1 重新建立基准。
 
 ```sh
-WHEELKIT_SIGN_IDENTITY='WheelKit Local Code Signing' scripts/build.sh universal
+scripts/sign.sh --verify /Applications/WheelKit.app
 ```
 
-临时签名或本地证书均不等于 Apple 公证。下载的应用可能被 Gatekeeper 拦截。请先确认来源，或在自己的 Mac 上从源码构建。系统会根据应用标识、签名与安装情况判断辅助功能权限，升级时可能需要重新授权。
+以上命令只检查应用是否符合已保存的签名基准。所有校验都在构建或运行独立工具时完成，WheelKit 常驻时不访问签名记录。本地签名不含 Apple 公证，Gatekeeper 和辅助功能授权由 macOS 决定。
 
 ## 独立性能对测
 
@@ -87,14 +96,14 @@ Rust 2.0.1 沿用 Swift 1.5.0 的应用标识 `local.wheelkit.mouse` 和偏好�
 **使用独立对测 ZIP**
 
 1. 保留 `/Applications/WheelKit.app` 中的 Swift 1.5.0，挂载 Rust 2.0.1 的 DMG，先不要覆盖旧版。
-2. 解压配套的 `WheelKit-Compare-1.5.0-2.0.1.zip`，双击「对比性能.command」。工具按文件校验配套版本，用本机钥匙串中唯一的 `WheelKit Local Code Signing` 身份签署下载目录中的测试副本，核对两种架构的签名要求。它不会修改已安装的应用和镜像，也不会导出私钥。
+2. 解压配套的 `WheelKit-Compare-1.5.0-2.0.1.zip`，双击「对比性能.command」。工具按文件校验配套版本，沿用同一套 2.0.1 签名规则签署下载目录中的测试副本，核对两种架构的签名要求。它不会修改已安装的应用和镜像，也不会导出私钥。
 3. 允许 WheelKit 和运行工具的终端使用辅助功能。在约 3 分钟的测试期间请勿滚动鼠标或触控板。结果保存在 `~/Downloads/WheelKit-Compare.*/`，完成后会在 Finder 中显示报告。终端的辅助功能权限可在测试后撤销。
 
 若应用路径不同，可以在解压目录下用环境变量 `WHEELKIT_SWIFT_APP` 与 `WHEELKIT_RUST_APP` 分别指定两个应用路径后执行 `bash ./对比性能.command`。
 
 **从源码运行**
 
-在 Mac 上使用两份已签名、已授权的应用。更换下面第二个路径为构建输出中的实际路径。此模式下脚本不更改签名，结果写入项目内的 `dist/compare.*/`。
+在 Mac 上使用两份已签名、已授权的应用。更换下面第二个路径为构建输出中的实际路径。此模式下脚本会校验 Rust 应用与本机签名基准一致，不更改签名，结果写入项目内的 `dist/compare.*/`。
 
 ```sh
 scripts/compare.sh /Applications/WheelKit.app /path/to/build/WheelKit.app
@@ -131,6 +140,7 @@ scripts/package-comparison.sh /path/to/build/WheelKit.app dist/WheelKitBench
 | 命令 | 检查范围 |
 | --- | --- |
 | `cargo test --locked --release` | 规则和手势、10 万轮核心分配检查，Mac 上还会检查 Quartz 事件字段与掩码 |
+| `python3 tests/signing.py` | 模拟钥匙串及 codesign，检查签名固定、换证拒绝和跨架构一致性 |
 | `cargo test --locked --example compare` | 对测工作负载、统计与无效结果拒绝逻辑 |
 | `cargo bench --locked --bench input` | 模拟事件下的 Rust 核心计算耗时，不含系统事件分发 |
 | `cargo test --release --locked --bin wheelkit quartz_cost -- --ignored --nocapture` | 在 Mac 上直接读写内存中的 CGEvent，不向桌面发送输入 |

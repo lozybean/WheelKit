@@ -33,19 +33,10 @@ case "${1:-native}" in
   *) echo '用法  scripts/build.sh [native|universal|dmg]' >&2; exit 1 ;;
 esac
 chmod 755 "$binary"
-if [[ -z ${WHEELKIT_SIGN_IDENTITY:-} ]]; then
-  if /usr/bin/security find-identity -p codesigning | grep -F '"WheelKit Local Code Signing"' >/dev/null; then
-    export WHEELKIT_SIGN_IDENTITY='WheelKit Local Code Signing'
-  else
-    echo '未找到旧版签名身份，将用临时签名。升级时可能需要重新授权。' >&2
-    export WHEELKIT_SIGN_IDENTITY=-
-  fi
-fi
 scripts/sign.sh "$app"
 chmod -R a+rX "$app"
 /usr/bin/ditto -c -k --keepParent "$app" "$dest/WheelKit-$version.zip"
 if [[ ${1:-native} == dmg ]]; then
   scripts/package-dmg.sh "$app" "$dest/WheelKit-$version-Mac.dmg"
-  /usr/bin/hdiutil verify "$dest/WheelKit-$version-Mac.dmg"
 fi
 printf '输出目录  %s\n' "$dest"

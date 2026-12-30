@@ -30,26 +30,17 @@ codesign --verify --all-architectures --strict "$swift"
 if [[ $# == 0 ]]; then
   (cd "$here" && shasum -a 256 -c .tools/probe.sha256)
   (cd "$rust" && shasum -a 256 -c "$here/.tools/app.sha256")
-  identity=$(security find-identity -p codesigning | awk -F '"' '
-    $2 == "WheelKit Local Code Signing" {
-      n=split($1,t,/ +/); for (i=1;i<=n;++i) if(length(t[i])==40 && t[i] ~ /^[[:xdigit:]]+$/) print t[i]
-    }' | sort -u)
-  [[ "$identity" =~ ^[[:xdigit:]]{40}$ ]] || fail '需要钥匙串中唯一的 WheelKit Local Code Signing 身份。'
   out=$(mktemp -d "$HOME/Downloads/WheelKit-Compare.XXXXXXXX")
   echo "测试副本和报告目录  $out"
   ditto "$rust" "$out/WheelKit.app"
   rust="$out/WheelKit.app"
-  codesign --force --sign "$identity" --timestamp=none "$rust"
-  for arch in arm64 x86_64; do
-    old_req=$(codesign -d --arch "$arch" -r- "$swift" 2>&1 | sed -n 's/^designated => //p')
-    new_req=$(codesign -d --arch "$arch" -r- "$rust" 2>&1 | sed -n 's/^designated => //p')
-    [[ -n "$old_req" && "$old_req" == "$new_req" ]] || fail "$arch 签名要求不一致，停止测试。"
-  done
+  "$here/.tools/sign.sh" "$rust"
   ditto "$here/.tools/WheelKitBench" "$out/WheelKitBench"
   codesign --force --sign - --identifier local.wheelkit.compare --timestamp=none "$out/WheelKitBench"
   codesign --verify --strict --all-architectures "$out/WheelKitBench"
   run=("$out/WheelKitBench")
 else
+  "$here/sign.sh" --verify "$rust"
   mkdir -p "$here/../dist"
   out=$(mktemp -d "$here/../dist/compare.XXXXXXXX")
   echo "报告目录  $out"
