@@ -1,3 +1,26 @@
 /target/
 /dist/
 .DS_Store
+
+# Local signing and personal environment
+.signing-identity
+.env
+.env.*
+*.key
+*.p12
+*.pfx
+*.cer
+*.pem
+*.keychain*
+*.mobileprovision
+
+# Installers and measurements
+*.app/
+*.dmg
+*.zip
+*.bundle
+events.csv
+resources.csv
+对比报告.md
+运行日志.txt
+测试环境.txt

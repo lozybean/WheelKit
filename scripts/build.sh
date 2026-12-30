@@ -10,6 +10,10 @@ export MACOSX_DEPLOYMENT_TARGET=13.0
 export CARGO_TARGET_DIR="$PWD/target"
 version=$(awk -F '"' '/^version = / {print $2; exit}' Cargo.toml)
 test "$version" = "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' assets/Info.plist)"
+if [[ ${1:-native} == dmg ]] && ! command -v dmgr >/dev/null; then
+  echo '请先执行 cargo install --locked dmgr-cli --version 0.1.1' >&2
+  exit 1
+fi
 mkdir -p dist
 dest=$(mktemp -d "$PWD/dist/build.XXXXXXXX")
 app="$dest/WheelKit.app"
@@ -22,11 +26,11 @@ case "${1:-native}" in
     cargo build --locked --release --bin wheelkit
     cp target/release/wheelkit "$binary"
     ;;
-  universal)
+  universal|dmg)
     cargo build --locked --release --bin wheelkit --target aarch64-apple-darwin --target x86_64-apple-darwin
     /usr/bin/lipo -create target/{aarch64,x86_64}-apple-darwin/release/wheelkit -output "$binary"
     ;;
-  *) echo '用法  scripts/build.sh [native|universal]' >&2; exit 1 ;;
+  *) echo '用法  scripts/build.sh [native|universal|dmg]' >&2; exit 1 ;;
 esac
 chmod 755 "$binary"
 if [[ -z ${WHEELKIT_SIGN_IDENTITY:-} ]]; then
@@ -39,4 +43,14 @@ if [[ -z ${WHEELKIT_SIGN_IDENTITY:-} ]]; then
 fi
 scripts/sign.sh "$app"
 /usr/bin/ditto -c -k --keepParent "$app" "$dest/WheelKit-$version.zip"
+if [[ ${1:-native} == dmg ]]; then
+  cargo build --locked --release --example compare --target aarch64-apple-darwin --target x86_64-apple-darwin
+  probe="$dest/WheelKitBench"
+  /usr/bin/lipo -create target/{aarch64,x86_64}-apple-darwin/release/examples/compare -output "$probe"
+  chmod 755 "$probe"
+  /usr/bin/codesign --force --sign - --identifier local.wheelkit.compare --timestamp=none "$probe"
+  /usr/bin/codesign --verify --strict --all-architectures "$probe"
+  scripts/package-dmg.sh "$app" "$probe" "$dest/WheelKit-$version-Mac.dmg"
+  /usr/bin/hdiutil verify "$dest/WheelKit-$version-Mac.dmg"
+fi
 printf '输出目录  %s\n' "$dest"
