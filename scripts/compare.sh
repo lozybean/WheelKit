@@ -8,7 +8,9 @@ case $# in
   0)
     export PATH=/usr/bin:/bin:/usr/sbin:/sbin
     swift=${WHEELKIT_SWIFT_APP:-/Applications/WheelKit.app}
-    rust=${WHEELKIT_RUST_APP:-/Volumes/WheelKit/WheelKit.app}
+    rust="/Volumes/WheelKit 2.0.1/WheelKit.app"
+    [[ -d "$rust" ]] || rust=/Volumes/WheelKit/WheelKit.app
+    rust=${WHEELKIT_RUST_APP:-$rust}
     [[ -x "$here/.tools/WheelKitBench" ]] || fail '在源码目录请执行 scripts/compare.sh Swift版.app Rust版.app'
     ;;
   2) swift=$1; rust=$2 ;;

@@ -66,7 +66,7 @@ scripts/build.sh dmg
 | --- | --- |
 | [build.sh](scripts/build.sh) | 编译、组装应用、签名并生成 ZIP，可选通用 DMG |
 | [sign.sh](scripts/sign.sh) | 给指定绝对路径下的 WheelKit.app 重新签名并验签 |
-| [package-dmg.sh](scripts/package-dmg.sh) | 用已编译的应用和对测程序制作 HFS+ / UDZO 安装镜像，校验文件系统 |
+| [package-dmg.sh](scripts/package-dmg.sh) | 仅用已签名的应用制作 HFS+ / UDZO 安装镜像，按版本命名挂载卷并校验文件系统 |
 | [compare.sh](scripts/compare.sh) | 在 Mac 上使用两份独立的应用测量 CPU、内存和系统事件延迟 |
 | [package-comparison.sh](scripts/package-comparison.sh) | 将对测工具打包为可选的独立 ZIP |
 
