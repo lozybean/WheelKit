@@ -42,7 +42,8 @@ impl WheelEvent for Packet {
 }
 
 #[test]
-fn settings_round_trip_all_modes_and_speeds() {
+fn live_filter_updates_all_modes_and_speeds() {
+    let processor = ScrollFilter::new(Settings::default());
     for flags in 0..8 {
         for lines in 1..=8 {
             let s = Settings {
@@ -51,7 +52,19 @@ fn settings_round_trip_all_modes_and_speeds() {
                 gestures: flags & 4 != 0,
                 lines,
             };
-            assert_eq!(Settings::unpack(s.pack()), s);
+            processor.update(s);
+            for n in [-3, 3] {
+                let mut e = Packet::new((n, n as f64, 10 * n));
+                processor.apply(&mut e);
+                let scaled = if s.fixed {
+                    n.signum() * i64::from(lines)
+                } else {
+                    n
+                };
+                let wanted = if s.reverse { -scaled } else { scaled };
+                assert_eq!(e.y, (wanted, wanted as f64, wanted * 10));
+                assert_eq!(e.writes, u32::from(s.reverse || s.fixed));
+            }
         }
     }
     for n in [isize::MIN, -1, 0, 9, 257, isize::MAX] {
@@ -144,6 +157,7 @@ fn reverse_keeps_system_acceleration_and_fractional_precision() {
         let mut e = Packet::new((n, fraction, points));
         filter(&mut e, settings);
         assert_eq!(e.y, (-n, -fraction, -points));
+        assert_eq!(e.extra_reads.get(), 2, "read each secondary field once");
     }
     let mut extreme = Packet::new((i64::MIN, -1., i64::MIN));
     filter(&mut extreme, settings);
@@ -211,4 +225,62 @@ fn sample_counts_changes_across_ring_wrap_and_preserves_order() {
     assert_eq!(sample.count, 41);
     assert_eq!(sample.changes, 27);
     assert_eq!(sample.recent().collect::<Vec<_>>(), &sequence[25..]);
+}
+
+#[test]
+fn live_filter_skips_continuous_and_reads_only_required_fields() {
+    let processor = ScrollFilter::new(Settings::default());
+    processor.start_sample();
+    let mut e = Packet::new((1, 0.125, 1));
+    e.continuous = true;
+    assert_eq!(processor.apply(&mut e), None);
+    assert_eq!(e.writes, 0);
+    assert_eq!(e.extra_reads.get(), 0);
+    for (fields, reads) in [
+        ((1, 0.25, 2), 0),
+        ((0, -0.5, 1), 1),
+        ((0, 0., 2), 2),
+        ((0, 0., 0), 2),
+    ] {
+        let mut packet = Packet::new(fields);
+        processor.apply(&mut packet);
+        assert_eq!(packet.extra_reads.get(), reads);
+    }
+    let result = processor.stop_sample();
+    assert_eq!(result.count, 3);
+    assert_eq!(result.changes, 2);
+}
+
+#[test]
+fn configuration_updates_preserve_active_diagnostics_but_restarting_resets_them() {
+    let processor = ScrollFilter::new(Settings::default());
+    let mut event = Packet::new((1, 1., 10));
+    processor.apply(&mut event);
+    assert_eq!(processor.stop_sample().count, 0);
+    processor.start_sample();
+    processor.apply(&mut event);
+    processor.update(Settings {
+        reverse: false,
+        ..Settings::default()
+    });
+    processor.apply(&mut event);
+    let result = processor.stop_sample();
+    assert_eq!(
+        result.recent().collect::<Vec<_>>(),
+        [
+            Direction {
+                before: -1,
+                after: 1
+            },
+            Direction {
+                before: 1,
+                after: 1
+            },
+        ]
+    );
+    processor.start_sample();
+    processor.apply(&mut event);
+    processor.start_sample();
+    assert_eq!(processor.stop_sample().count, 0);
+    assert_eq!(processor.stop_sample().count, 0);
 }

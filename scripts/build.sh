@@ -42,15 +42,10 @@ if [[ -z ${WHEELKIT_SIGN_IDENTITY:-} ]]; then
   fi
 fi
 scripts/sign.sh "$app"
+chmod -R a+rX "$app"
 /usr/bin/ditto -c -k --keepParent "$app" "$dest/WheelKit-$version.zip"
 if [[ ${1:-native} == dmg ]]; then
-  cargo build --locked --release --example compare --target aarch64-apple-darwin --target x86_64-apple-darwin
-  probe="$dest/WheelKitBench"
-  /usr/bin/lipo -create target/{aarch64,x86_64}-apple-darwin/release/examples/compare -output "$probe"
-  chmod 755 "$probe"
-  /usr/bin/codesign --force --sign - --identifier local.wheelkit.compare --timestamp=none "$probe"
-  /usr/bin/codesign --verify --strict --all-architectures "$probe"
-  scripts/package-dmg.sh "$app" "$probe" "$dest/WheelKit-$version-Mac.dmg"
+  scripts/package-dmg.sh "$app" "$dest/WheelKit-$version-Mac.dmg"
   /usr/bin/hdiutil verify "$dest/WheelKit-$version-Mac.dmg"
 fi
 printf '输出目录  %s\n' "$dest"

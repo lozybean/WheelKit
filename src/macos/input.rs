@@ -2,11 +2,7 @@ use std::{
     cell::{Cell, OnceCell},
     ffi::c_void,
     ptr::{self, NonNull},
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, AtomicU16, Ordering},
-        mpsc,
-    },
+    sync::{Arc, mpsc},
     thread,
 };
 
@@ -20,7 +16,7 @@ use objc2_core_graphics::{
     CGEventType as Kind, CGGetEventTapList, CGMouseButton,
 };
 use objc2_foundation::{NSString, NSURL};
-use wheelkit::{Action, Decision, Gesture, Sample, Settings, WheelEvent, filter};
+use wheelkit::{Action, Decision, Gesture, ScrollFilter, Settings, WheelEvent};
 
 #[link(name = "ApplicationServices", kind = "framework")]
 unsafe extern "C" {
@@ -69,16 +65,10 @@ impl WheelEvent for Scroll<'_> {
     }
 }
 
-struct Shared {
-    settings: AtomicU16,
-    sampling: AtomicBool,
-    sample: Mutex<Sample>,
-}
-
 // Only the input thread accesses this state. The tap is invalidated before
 // the context leaves the stack, including on failure to create its source.
 struct Context {
-    shared: Arc<Shared>,
+    scroll: Arc<ScrollFilter>,
     gesture: Cell<Gesture>,
     port: OnceCell<CFRetained<CFMachPort>>,
 }
@@ -103,7 +93,7 @@ unsafe impl Send for LoopHandle {}
 
 pub struct Worker {
     pub mask: u64,
-    shared: Arc<Shared>,
+    scroll: Arc<ScrollFilter>,
     handle: LoopHandle,
     thread: Option<thread::JoinHandle<()>>,
 }
@@ -114,12 +104,8 @@ impl Worker {
         if mask == 0 {
             return None;
         }
-        let shared = Arc::new(Shared {
-            settings: AtomicU16::new(settings.pack()),
-            sampling: AtomicBool::new(false),
-            sample: Mutex::new(Sample::default()),
-        });
-        let state = shared.clone();
+        let scroll = Arc::new(ScrollFilter::new(settings));
+        let state = scroll.clone();
         let (ready, rx) = mpsc::sync_channel(1);
         let thread = thread::Builder::new()
             .name("WheelKit.Input".into())
@@ -129,7 +115,7 @@ impl Worker {
                     return;
                 };
                 let context = Context {
-                    shared: state,
+                    scroll: state,
                     gesture: Cell::new(Gesture::Idle),
                     port: OnceCell::new(),
                 };
@@ -165,7 +151,7 @@ impl Worker {
         let handle = rx.recv().ok()?;
         Some(Self {
             mask,
-            shared,
+            scroll,
             handle,
             thread: Some(thread),
         })
@@ -177,20 +163,8 @@ impl Worker {
             .is_none_or(thread::JoinHandle::is_finished)
     }
 
-    pub fn update(&self, settings: Settings) {
-        self.shared
-            .settings
-            .store(settings.pack(), Ordering::Relaxed);
-    }
-
-    pub fn start_sample(&self) {
-        *self.shared.sample.lock().unwrap() = Sample::default();
-        self.shared.sampling.store(true, Ordering::Release);
-    }
-
-    pub fn stop_sample(&self) -> Sample {
-        self.shared.sampling.store(false, Ordering::Release);
-        std::mem::take(&mut *self.shared.sample.lock().unwrap())
+    pub fn scroll(&self) -> &ScrollFilter {
+        &self.scroll
     }
 }
 
@@ -233,31 +207,34 @@ unsafe extern "C-unwind" fn callback(
         return event.as_ptr();
     }
     let e = unsafe { event.as_ref() };
-    let shared = &context.shared;
-    let settings = Settings::unpack(shared.settings.load(Ordering::Relaxed));
     if kind == Kind::ScrollWheel {
-        if let Some(direction) = filter(&mut Scroll(e), settings) {
-            if shared.sampling.load(Ordering::Acquire) {
-                if let Ok(mut sample) = shared.sample.try_lock() {
-                    sample.observe(direction);
-                }
-            }
-        }
+        context.scroll.apply(&mut Scroll(e));
         return event.as_ptr();
     }
     if CGEvent::integer_value_field(Some(e), Field::MouseEventButtonNumber) != 2 {
         return event.as_ptr();
     }
 
-    let point = CGEvent::location(Some(e));
+    // The tap subscribes to these buttons only when gestures are enabled.
+    // Once fired, further drag packets never need to ask Quartz for coordinates.
     let mut gesture = context.gesture.get();
+    if kind != Kind::OtherMouseDown {
+        match gesture {
+            Gesture::Idle => return event.as_ptr(),
+            Gesture::Fired => {
+                if kind == Kind::OtherMouseUp {
+                    context.gesture.set(Gesture::Idle);
+                }
+                return ptr::null_mut();
+            }
+            Gesture::Armed { .. } => {}
+        }
+    }
+    let point = CGEvent::location(Some(e));
     let result = match kind {
-        Kind::OtherMouseDown => gesture.down(
-            point.x,
-            point.y,
-            CGEvent::flags(Some(e)).bits(),
-            settings.gestures,
-        ),
+        Kind::OtherMouseDown => {
+            gesture.down(point.x, point.y, CGEvent::flags(Some(e)).bits(), true)
+        }
         Kind::OtherMouseDragged => gesture.drag(point.x, point.y),
         Kind::OtherMouseUp => gesture.up(point.x, point.y),
         _ => Decision::Pass,
@@ -354,6 +331,7 @@ pub fn other_filters() -> Option<usize> {
 mod tests {
     use super::*;
     use objc2_core_graphics::CGScrollEventUnit;
+    use wheelkit::filter;
 
     fn wheel(y: i32) -> CFRetained<CGEvent> {
         CGEvent::new_scroll_wheel_event2(None, CGScrollEventUnit::Line, 2, y, -2, 0).unwrap()
@@ -420,13 +398,12 @@ mod tests {
         use std::{hint::black_box, time::Instant};
         let e = wheel(1);
         let mut event = Scroll(&e);
-        let settings = AtomicU16::new(Settings::default().pack());
+        let processor = ScrollFilter::new(Settings::default());
         let mut rounds = [0.; 21];
         for round in &mut rounds {
             let start = Instant::now();
             for _ in 0..100_000 {
-                let prefs = Settings::unpack(settings.load(Ordering::Relaxed));
-                black_box(filter(&mut event, prefs));
+                black_box(processor.apply(&mut event));
             }
             *round = start.elapsed().as_nanos() as f64 / 100_000.;
             assert_eq!(event.lines(), 5);

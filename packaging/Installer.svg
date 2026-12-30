@@ -1,29 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 484" width="680" height="484">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 580 280" width="580" height="280">
   <defs>
-    <linearGradient id="sheet" x1=".1" y1="0" x2="1" y2="1">
-      <stop stop-color="#f9fbff"/><stop offset="1" stop-color="#edf2fa"/>
+    <linearGradient id="sheet" x1=".05" y1="0" x2=".94" y2="1">
+      <stop stop-color="#f9fbff"/><stop offset="1" stop-color="#edf3fe"/>
     </linearGradient>
     <linearGradient id="arrow">
-      <stop stop-color="#7bc3ff"/><stop offset="1" stop-color="#156ee4"/>
+      <stop stop-color="#71bcff"/><stop offset="1" stop-color="#156ce6"/>
     </linearGradient>
   </defs>
-  <rect width="680" height="484" fill="url(#sheet)"/>
+  <rect width="580" height="280" fill="url(#sheet)"/>
   <g font-family="Noto Sans CJK SC, PingFang SC, sans-serif">
-    <g fill="#152437">
-      <text x="34" y="48" font-family="Open Sans, Helvetica Neue, sans-serif" font-weight="700" font-size="27" letter-spacing="-1">WheelKit</text>
-      <text x="164" y="47" font-size="14" fill="#728096">2.0.0</text>
-      <text x="646" y="45" text-anchor="end" font-size="13" fill="#586983">macOS 13+　 ·　 Apple Silicon 和 Intel</text>
-    </g>
-    <rect x="24" y="72" width="632" height="190" rx="18" fill="#fff" stroke="#dae4f2"/>
-    <rect x="24" y="278" width="632" height="184" rx="18" fill="#fff" stroke="#dae4f2"/>
-    <g font-size="15" font-weight="700" fill="#13283f">
-      <text x="48" y="106">本机签名与对测</text>
-      <text x="48" y="312">直接安装</text>
-    </g>
-    <g font-size="13" fill="#617086">
-      <text x="190" y="106">升级前先运行「签名并对比」，保留已安装的 Swift 版。</text>
-      <text x="140" y="312">下方应用为临时签名。若已完成签名，请使用「下载」中的新镜像。</text>
-    </g>
-    <path d="M303 373H377 M363 359L377 373 363 387" fill="none" stroke="url(#arrow)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+    <text x="30" y="43" font-family="Open Sans, Helvetica Neue, sans-serif" font-weight="700" font-size="25" letter-spacing="-.9" fill="#152437">WheelKit</text>
+    <text x="550" y="41" text-anchor="end" font-size="13" fill="#526783">macOS 13+　 ·　 Apple Silicon 和 Intel</text>
+    <rect x="20" y="64" width="540" height="162" rx="19" fill="#fff" stroke="#dae4f2"/>
+    <path d="M257 132H323 M310 119L323 132 310 145" fill="none" stroke="url(#arrow)" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round"/>
+    <text x="290" y="258" text-anchor="middle" font-size="14" fill="#3d506d">将 WheelKit 拖到「应用程序」文件夹即可安装</text>
   </g>
 </svg>

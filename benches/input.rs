@@ -1,10 +1,6 @@
 //! Offline CPU benchmark. No display, synthetic OS input or timing per event.
-use std::{
-    hint::black_box,
-    sync::atomic::{AtomicU16, Ordering},
-    time::Instant,
-};
-use wheelkit::{Gesture, Settings, WheelEvent, filter};
+use std::{hint::black_box, time::Instant};
+use wheelkit::{Gesture, ScrollFilter, Settings, WheelEvent};
 
 #[derive(Clone, Copy)]
 struct Packet(bool, i64, f64, i64);
@@ -57,15 +53,24 @@ fn main() {
         ),
         ("continuous bypass", false, defaults),
     ] {
-        let bits = AtomicU16::new(settings.pack());
+        let processor = black_box(ScrollFilter::new(settings));
         bench(name, |i| {
             let n = [1, 2, 1, 5, -1, -2, -5, -1][i & 7];
             let mut p = black_box(Packet(discrete, n, n as f64, n * 10));
-            let config = Settings::unpack(bits.load(Ordering::Relaxed));
-            let d = filter(&mut p, config);
-            black_box((p, d));
+            processor.apply(&mut p);
+            black_box(p);
         });
     }
+    let reverse = black_box(ScrollFilter::new(Settings {
+        fixed: false,
+        ..defaults
+    }));
+    bench("sub-line reverse", |i| {
+        let dy = if i & 1 == 0 { 0.125 } else { -0.125 };
+        let mut p = black_box(Packet(true, 0, dy, 1));
+        reverse.apply(&mut p);
+        black_box(p);
+    });
     bench("down + drag + up", |i| {
         let mut g = Gesture::Idle;
         black_box(g.down(0., 0., 0, true));

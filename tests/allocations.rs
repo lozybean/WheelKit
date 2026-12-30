@@ -4,7 +4,7 @@ use std::{
     cell::Cell,
     hint::black_box,
 };
-use wheelkit::{Gesture, Sample, Settings, WheelEvent, filter};
+use wheelkit::{Gesture, ScrollFilter, Settings, WheelEvent};
 
 thread_local! {
     static COUNT: Cell<usize> = const { Cell::new(0) };
@@ -50,7 +50,7 @@ impl WheelEvent for Wheel {
 
 #[test]
 fn no_heap_allocations_while_filtering_and_classifying() {
-    let mut sample = Sample::default();
+    let processor = ScrollFilter::new(Settings::default());
     let mut gesture = Gesture::Idle;
     let before = COUNT.with(Cell::get);
     for i in 0..100_000 {
@@ -59,14 +59,17 @@ fn no_heap_allocations_while_filtering_and_classifying() {
             ..Settings::default()
         };
         let mut wheel = black_box(Wheel(i % 4, 0.25, 3));
-        if let Some(direction) = filter(&mut wheel, config) {
-            sample.observe(direction);
+        if i == 50_000 {
+            processor.start_sample();
         }
+        processor.update(config);
+        processor.apply(&mut wheel);
         black_box(wheel);
         black_box(gesture.down(20., 10., 0, true));
         black_box(gesture.drag((i % 64) as f64, 12.));
         black_box(gesture.up(20., 10.));
     }
-    black_box(sample);
+    let sample = processor.stop_sample();
+    assert_eq!(sample.count, 50_000);
     assert_eq!(COUNT.with(Cell::get) - before, 0);
 }

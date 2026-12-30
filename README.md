@@ -8,7 +8,7 @@
 
 ## 快速上手
 
-1. 将 `WheelKit.app` 放进「应用程序」并打开。已有 Swift 1.x 版、想先比较性能的用户，请先看[升级与对测](#升级与对测)，保留旧版。
+1. 打开 DMG，把 `WheelKit.app` 拖入右侧「应用程序」，再从「应用程序」打开。安装镜像只显示这两个图标。已有 Swift 1.5.0 版且想比较性能时，先保留旧版，参看[独立性能对测](#独立性能对测)。
 2. 点「去授权」，在「系统设置 → 隐私与安全性 → 辅助功能」中允许 WheelKit。回到窗口，确认状态为「已启用」。如果系统提示要重新打开应用，请按提示操作。
 3. 在「鼠标设置」中调整滚动和手势。关闭窗口后仍在后台运行。菜单栏可暂停、继续、退出或重新打开设置。隐藏图标后，从「应用程序」再次打开 WheelKit 即可找回窗口。
 
@@ -55,7 +55,7 @@ rustup target add aarch64-apple-darwin x86_64-apple-darwin
 scripts/build.sh universal
 ```
 
-生成包含对测工具的 DMG 还需要 [dmgr](https://crates.io/crates/dmgr-cli)。该工具只在打包时使用。
+生成独立应用的拖拽安装镜像还需要 [dmgr](https://crates.io/crates/dmgr-cli)。该工具只在打包时使用。DMG 内只有应用、指向「应用程序」的链接和 Finder 的图标及布局资源。构建时不会编译对测工具。
 
 ```sh
 cargo install --locked dmgr-cli --version 0.1.1
@@ -67,7 +67,8 @@ scripts/build.sh dmg
 | [build.sh](scripts/build.sh) | 编译、组装应用、签名并生成 ZIP，可选通用 DMG |
 | [sign.sh](scripts/sign.sh) | 给指定绝对路径下的 WheelKit.app 重新签名并验签 |
 | [package-dmg.sh](scripts/package-dmg.sh) | 用已编译的应用和对测程序制作 HFS+ / UDZO 安装镜像，校验文件系统 |
-| [签名并对比.command](packaging/签名并对比.command) | 从安装镜像运行，在本机签名、生成独立安装包并启动对测 |
+| [compare.sh](scripts/compare.sh) | 在 Mac 上使用两份独立的应用测量 CPU、内存和系统事件延迟 |
+| [package-comparison.sh](scripts/package-comparison.sh) | 将对测工具打包为可选的独立 ZIP |
 
 ### 签名与授权
 
@@ -79,22 +80,36 @@ WHEELKIT_SIGN_IDENTITY='WheelKit Local Code Signing' scripts/build.sh universal
 
 临时签名或本地证书均不等于 Apple 公证。下载的应用可能被 Gatekeeper 拦截。请先确认来源，或在自己的 Mac 上从源码构建。系统会根据应用标识、签名与安装情况判断辅助功能权限，升级时可能需要重新授权。
 
-## 升级与对测
+## 独立性能对测
 
-Rust 2.0 沿用 Swift 版的应用标识 `local.wheelkit.mouse` 和偏好键 `reverse`、`fixed`、`lines`、`gestures`、`showMenuBarIcon`。升级前建议保留旧版副本，避免同时运行两个版本。
+Rust 2.0.1 沿用 Swift 1.5.0 的应用标识 `local.wheelkit.mouse` 和偏好键 `reverse`、`fixed`、`lines`、`gestures`、`showMenuBarIcon`。日常安装无需对测。下面两种方式任选其一，均需要保留 Swift 1.5.0。
 
-1. 保留 `/Applications/WheelKit.app` 下的 Swift 1.x 版，挂载包含对测工具的 DMG，双击「签名并对比」。原有证书和私钥必须仍在本机钥匙串中。
-2. 工具使用唯一匹配的 `WheelKit Local Code Signing` 签署新应用和独立 DMG，在「下载」下创建 `WheelKit-2.0.0.*` 目录。它会重新挂载镜像验签。与 Swift 1.5.0 对测时，还会核对两种架构的指定签名要求。没有原证书时停止，不改用其他签名身份。
-3. 对测约 3 分钟。测试期间请勿滚动鼠标或触控板。被测应用和启动工具的终端都需要有辅助功能权限。终端权限仅用于测试，日常使用时可以撤销。
-4. 在结果目录中查看 `对比报告.md`、`events.csv`、`resources.csv` 和 `测试环境.txt`。如需升级，退出旧版后再打开生成的 `WheelKit-2.0.0-signed.dmg`，将应用拖入「应用程序」。
+**使用独立对测 ZIP**
 
-工具在签名和镜像校验完成后才启动对测。启动前会核对旧版路径和当前生效的滚轮过滤器，临时退出原本运行的旧版，结束后尝试重新启动它。测试过程中检测到外部滚动、监听异常或方向与步长错误时会停止，不会输出无效的性能结论。签名成功后，即使测试失败也保留签名安装包。
+1. 保留 `/Applications/WheelKit.app` 中的 Swift 1.5.0，挂载 Rust 2.0.1 的 DMG，先不要覆盖旧版。
+2. 解压配套的 `WheelKit-Compare-1.5.0-2.0.1.zip`，双击「对比性能.command」。工具按文件校验配套版本，用本机钥匙串中唯一的 `WheelKit Local Code Signing` 身份签署下载目录中的测试副本，核对两种架构的签名要求。它不会修改已安装的应用和镜像，也不会导出私钥。
+3. 允许 WheelKit 和运行工具的终端使用辅助功能。在约 3 分钟的测试期间请勿滚动鼠标或触控板。结果保存在 `~/Downloads/WheelKit-Compare.*/`，完成后会在 Finder 中显示报告。终端的辅助功能权限可在测试后撤销。
 
-如果只想签名，在挂载卷的根目录中执行 `bash ./签名并对比.command sign`。另存旧版时，可在同一位置执行下方命令。
+若应用路径不同，可以在解压目录下用环境变量 `WHEELKIT_SWIFT_APP` 与 `WHEELKIT_RUST_APP` 分别指定两个应用路径后执行 `bash ./对比性能.command`。
+
+**从源码运行**
+
+在 Mac 上使用两份已签名、已授权的应用。更换下面第二个路径为构建输出中的实际路径。此模式下脚本不更改签名，结果写入项目内的 `dist/compare.*/`。
 
 ```sh
-WHEELKIT_SWIFT_APP="/旧版所在目录/WheelKit.app" bash ./签名并对比.command
+scripts/compare.sh /Applications/WheelKit.app /path/to/build/WheelKit.app
 ```
+
+另行构建对测 ZIP 时，先安装两个 Rust 目标，参数须指向制作 DMG 所用的同一份应用。
+
+```sh
+cargo build --release --locked --example compare --target aarch64-apple-darwin --target x86_64-apple-darwin
+lipo -create target/{aarch64,x86_64}-apple-darwin/release/examples/compare -output dist/WheelKitBench
+codesign --force --sign - --identifier local.wheelkit.compare --timestamp=none dist/WheelKitBench
+scripts/package-comparison.sh /path/to/build/WheelKit.app dist/WheelKitBench
+```
+
+对测会临时退出已运行的旧版，结束后尝试恢复。发现其他滚轮过滤器、外部滚动干扰、事件异常或版本不匹配时会停止。结果包含 `对比报告.md`、`events.csv`、`resources.csv`、`测试环境.txt` 和 `运行日志.txt`。
 
 ### 如何解读数据
 
@@ -111,7 +126,7 @@ WHEELKIT_SWIFT_APP="/旧版所在目录/WheelKit.app" bash ./签名并对比.com
 
 ## 性能设计与测试
 
-常驻时为单进程。输入线程阻塞等待事件，按需订阅滚轮和其他鼠标按键事件。暂停或关闭所有输入功能时释放监听和输入线程。正常滚轮路径原地修改纵轴，原子读取配置，无需锁、磁盘访问或界面刷新。每次只看当前事件，固定行数时优先读取整行方向。没有持续轮询权限或常驻定时器。
+常驻时为单进程。输入线程阻塞等待事件，按需订阅滚轮和其他鼠标按键事件。暂停或关闭所有输入功能时释放监听和输入线程。触控板和惯性滚动在读取配置前就会放行。离散滚轮事件只需一次原子读取，原地修改纵轴。未开启诊断时无需锁、磁盘访问或界面刷新。诊断采样使用非阻塞锁，不等待界面线程。每次只看当前事件，固定行数时优先读取整行方向。没有持续轮询权限或常驻定时器。首次打开诊断页时才创建该页控件。改变滚动行数时只更新偏好、滚轮配置与数字显示。
 
 | 命令 | 检查范围 |
 | --- | --- |
@@ -123,12 +138,13 @@ WHEELKIT_SWIFT_APP="/旧版所在目录/WheelKit.app" bash ./签名并对比.com
 
 ## 项目结构
 
-- [src/lib.rs](src/lib.rs) 实现滚轮规则、手势状态机和固定容量诊断记录。
+- [src/lib.rs](src/lib.rs) 实现手势状态机、偏好与固定容量诊断记录。
+- [src/scroll.rs](src/scroll.rs) 实现滚轮过滤、原子配置和分次采样。
 - [src/macos/input.rs](src/macos/input.rs) 管理事件监听、点击补发和系统动作。
 - [src/macos/mod.rs](src/macos/mod.rs) 管理生命周期、权限、偏好、菜单栏和登录项。
 - [src/macos/panel.rs](src/macos/panel.rs) 实现原生设置与诊断窗口。
 - [examples/compare](examples/compare) 包含独立对测程序、计时和报告逻辑。
-- [assets](assets) 和 [packaging](packaging) 包含应用图标、应用信息、安装界面和本机工具。
+- [assets](assets) 和 [packaging](packaging) 包含应用图标、应用信息和安装镜像背景。
 - [tests](tests) 和 [benches](benches) 包含回归测试和性能基准。
 
 主应用不监听键盘、不写入滚轮轨迹、不发送网络请求。独立对测工具只记录模拟事件和被测进程的统计数据，所有报告留在本机。请勿向仓库提交私钥、签名身份配置或个人测试结果。

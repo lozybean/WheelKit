@@ -6,6 +6,7 @@ use objc2::{
 };
 use objc2_app_kit::*;
 use objc2_foundation::{MainThreadMarker, NSPoint, NSRect, NSSize, NSString, ns_string};
+use std::cell::{Cell, OnceCell};
 use wheelkit::{Sample, Settings};
 
 use super::{Delegate, input};
@@ -21,7 +22,8 @@ type Label = Retained<NSTextField>;
 pub struct Panel {
     pub window: Retained<NSWindow>,
     settings: Retained<NSView>,
-    diagnostic: Retained<NSView>,
+    diagnostic: OnceCell<Diagnostics>,
+    can_sample: Cell<bool>,
     switches: [Retained<NSSwitch>; 5],
     slider: Retained<NSSlider>,
     amount: Label,
@@ -30,6 +32,10 @@ pub struct Panel {
     primary: Retained<NSButton>,
     message: Label,
     chips: Retained<NSView>,
+}
+
+struct Diagnostics {
+    view: Retained<NSView>,
     start: Retained<NSButton>,
     before: Label,
     after: Label,
@@ -288,8 +294,96 @@ impl Panel {
             4,
         );
 
+        root.rule(24., 602., 482.);
+        let message = root.label("", 24., 637., 288., 12., MUTED);
+        let quit = root.button("退出 WheelKit", 312., 637., 113., sel!(quit:));
+        quit.setKeyEquivalent(ns_string!("q"));
+        let primary = root.button("暂停", 425., 637., 87., sel!(toggle:));
+        Self {
+            window,
+            settings: s.view,
+            diagnostic: OnceCell::new(),
+            can_sample: Cell::new(false),
+            switches: [reverse, fixed, gestures, login, menu],
+            slider,
+            amount,
+            dot,
+            status,
+            primary,
+            message,
+            chips: chips.view,
+        }
+    }
+
+    pub fn select(&self, delegate: &Delegate, diagnostic: bool) {
+        self.settings.setHidden(diagnostic);
+        if diagnostic {
+            let page = self.diagnostic.get_or_init(|| {
+                let root = Surface {
+                    delegate,
+                    view: self.window.contentView().unwrap(),
+                    height: H,
+                };
+                Diagnostics::new(&root)
+            });
+            page.enable(self.can_sample.get());
+            page.show();
+        } else if let Some(page) = self.diagnostic.get() {
+            page.view.setHidden(true);
+        }
+    }
+
+    pub fn show_lines(&self, lines: u8) {
+        self.amount
+            .setStringValue(&NSString::from_str(&format!("{lines} 行")));
+    }
+
+    pub fn sync(&self, prefs: Settings, login: bool, menu: bool, state: super::State, note: &str) {
+        for (switch, value) in
+            self.switches
+                .iter()
+                .zip([prefs.reverse, prefs.fixed, prefs.gestures, login, menu])
+        {
+            switch.setState(value as isize);
+        }
+        self.slider.setIntegerValue(prefs.lines as isize);
+        self.slider.setEnabled(prefs.fixed);
+        self.show_lines(prefs.lines);
+        self.amount
+            .setAlphaValue(if prefs.fixed { 1. } else { 0.45 });
+        self.chips
+            .setAlphaValue(if prefs.gestures { 1. } else { 0.45 });
+        self.dot.setFillColor(&state.color());
+        self.status
+            .setStringValue(&NSString::from_str(state.label()));
+        self.primary.setTitle(&NSString::from_str(state.button()));
+        self.primary.setEnabled(state != super::State::Inactive);
+        let message = if note.is_empty() { state.help() } else { note };
+        self.message.setStringValue(&NSString::from_str(message));
+        self.message.setToolTip(Some(&NSString::from_str(message)));
+        let enabled = state == super::State::Running && (prefs.fixed || prefs.reverse);
+        self.can_sample.set(enabled);
+        if let Some(page) = self.diagnostic.get() {
+            page.enable(enabled);
+        }
+    }
+
+    pub fn sampling(&self) {
+        if let Some(page) = self.diagnostic.get() {
+            page.sampling();
+        }
+    }
+
+    pub fn results(&self, sample: Sample) {
+        if let Some(page) = self.diagnostic.get() {
+            page.results(sample);
+        }
+    }
+}
+
+impl Diagnostics {
+    fn new(root: &Surface<'_>) -> Self {
         let d = root.group(24., 154., 482., 422.);
-        d.view.setHidden(true);
         d.card(0., 105.);
         d.symbol("waveform.path.ecg", 28., 30., 21.);
         d.label("滚轮方向采样", 51., 30., 250., 14., BOLD);
@@ -340,23 +434,8 @@ impl Panel {
             MUTED,
         );
 
-        root.rule(24., 602., 482.);
-        let message = root.label("", 24., 637., 288., 12., MUTED);
-        let quit = root.button("退出 WheelKit", 312., 637., 113., sel!(quit:));
-        quit.setKeyEquivalent(ns_string!("q"));
-        let primary = root.button("暂停", 425., 637., 87., sel!(toggle:));
         Self {
-            window,
-            settings: s.view,
-            diagnostic: d.view,
-            switches: [reverse, fixed, gestures, login, menu],
-            slider,
-            amount,
-            dot,
-            status,
-            primary,
-            message,
-            chips: chips.view,
+            view: d.view,
             start,
             before,
             after,
@@ -365,57 +444,33 @@ impl Panel {
         }
     }
 
-    pub fn select(&self, diagnostic: bool) {
-        self.settings.setHidden(diagnostic);
-        self.diagnostic.setHidden(!diagnostic);
-        if diagnostic {
-            let text = match input::other_filters() {
-                Some(0) => "未发现其他可修改滚轮事件的过滤器。".to_owned(),
-                Some(n) => format!("发现 {n} 个可能修改滚轮的过滤器，不一定存在冲突。"),
-                None => "暂时无法查询系统事件过滤器。".to_owned(),
-            };
-            self.conflicts.setStringValue(&NSString::from_str(&text));
-        }
+    fn show(&self) {
+        self.view.setHidden(false);
+        let text = match input::other_filters() {
+            Some(0) => "未发现其他可修改滚轮事件的过滤器。".to_owned(),
+            Some(n) => format!("发现 {n} 个可能修改滚轮的过滤器，不一定存在冲突。"),
+            None => "暂时无法查询系统事件过滤器。".to_owned(),
+        };
+        self.conflicts.setStringValue(&NSString::from_str(&text));
     }
 
-    pub fn sync(&self, prefs: Settings, login: bool, menu: bool, state: super::State, note: &str) {
-        for (switch, value) in
-            self.switches
-                .iter()
-                .zip([prefs.reverse, prefs.fixed, prefs.gestures, login, menu])
-        {
-            switch.setState(value as isize);
-        }
-        self.slider.setIntegerValue(prefs.lines as isize);
-        self.slider.setEnabled(prefs.fixed);
-        self.amount
-            .setStringValue(&NSString::from_str(&format!("{} 行", prefs.lines)));
-        self.amount
-            .setAlphaValue(if prefs.fixed { 1. } else { 0.45 });
-        self.chips
-            .setAlphaValue(if prefs.gestures { 1. } else { 0.45 });
-        self.dot.setFillColor(&state.color());
-        self.status
-            .setStringValue(&NSString::from_str(state.label()));
-        self.primary.setTitle(&NSString::from_str(state.button()));
-        self.primary.setEnabled(state != super::State::Inactive);
-        let message = if note.is_empty() { state.help() } else { note };
-        self.message.setStringValue(&NSString::from_str(message));
-        self.message.setToolTip(Some(&NSString::from_str(message)));
+    fn enable(&self, enabled: bool) {
         let was_enabled = self.start.isEnabled();
-        self.start
-            .setEnabled(state == super::State::Running && (prefs.fixed || prefs.reverse));
-        if !self.start.isEnabled() {
+        if was_enabled == enabled {
+            return;
+        }
+        self.start.setEnabled(enabled);
+        if !enabled {
             self.summary
                 .setStringValue(ns_string!("请先启用滚轮反转或固定滚动距离。"));
             self.before.setStringValue(ns_string!("—"));
             self.after.setStringValue(ns_string!("—"));
-        } else if !was_enabled {
+        } else {
             self.summary.setStringValue(ns_string!("尚未采样"));
         }
     }
 
-    pub fn sampling(&self) {
+    fn sampling(&self) {
         self.start.setTitle(ns_string!("结束采样"));
         self.before.setStringValue(ns_string!("…"));
         self.after.setStringValue(ns_string!("…"));
@@ -423,7 +478,7 @@ impl Panel {
             .setStringValue(ns_string!("正在采样，结束后显示结果。"));
     }
 
-    pub fn results(&self, sample: Sample) {
+    fn results(&self, sample: Sample) {
         self.start.setTitle(ns_string!("采样 15 秒"));
         let arrows = |before: bool| {
             if sample.count == 0 {

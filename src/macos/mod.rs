@@ -105,8 +105,7 @@ define_class!(
                 );
             }
             self.sync_menu();
-            self.configure();
-            if !login { self.show(); }
+            if login { self.configure(); } else { self.show(); }
         }
 
         #[unsafe(method(applicationShouldHandleReopen:hasVisibleWindows:))]
@@ -181,6 +180,15 @@ define_class!(
                 if prefs.lines == value { return; }
                 prefs.lines = value;
                 store.setInteger_forKey(value as isize, ns_string!("lines"));
+                // Distance cannot change the tap mask, permissions or login state.
+                model.prefs.set(prefs);
+                if let Some(worker) = model.worker.borrow().as_ref() {
+                    worker.scroll().update(prefs);
+                }
+                if let Some(panel) = model.panel.borrow().as_ref() {
+                    panel.show_lines(value);
+                }
+                return;
             } else if let Some(switch) = sender.downcast_ref::<NSSwitch>() {
                 let on = switch.state() == 1;
                 let key = match switch.tag() {
@@ -205,7 +213,7 @@ define_class!(
         fn select_tab(&self, sender: &NSSegmentedControl) {
             self.stop_sample();
             if let Some(panel) = self.ivars().panel.borrow().as_ref() {
-                panel.select(sender.selectedSegment() == 1);
+                panel.select(self, sender.selectedSegment() == 1);
             }
         }
 
@@ -217,7 +225,7 @@ define_class!(
                 return;
             }
             if let (Some(worker), Some(panel)) = (model.worker.borrow().as_ref(), model.panel.borrow().as_ref()) {
-                worker.start_sample();
+                worker.scroll().start_sample();
                 panel.sampling();
                 let timer = unsafe {
                     NSTimer::scheduledTimerWithTimeInterval_target_selector_userInfo_repeats(
@@ -288,7 +296,7 @@ impl Delegate {
         if state == State::Running {
             let mut worker = model.worker.borrow_mut();
             if let Some(w) = worker.as_ref() {
-                w.update(prefs);
+                w.scroll().update(prefs);
             } else {
                 *worker = Worker::start(prefs);
                 if worker.is_none() {
@@ -346,10 +354,9 @@ impl Delegate {
 
     fn sync_menu(&self) {
         let model = self.ivars();
-        let bar = NSStatusBar::systemStatusBar();
         if !model.show_menu.get() {
             if let Some(menu) = model.menu.take() {
-                bar.removeStatusItem(&menu.status);
+                NSStatusBar::systemStatusBar().removeStatusItem(&menu.status);
             }
             return;
         }
@@ -357,7 +364,7 @@ impl Delegate {
             return;
         }
         let mtm = self.mtm();
-        let status = bar.statusItemWithLength(-1.);
+        let status = NSStatusBar::systemStatusBar().statusItemWithLength(-1.);
         if let Some(button) = status.button(mtm) {
             if let Some(icon) = NSImage::imageWithSystemSymbolName_accessibilityDescription(
                 ns_string!("computermouse"),
@@ -392,7 +399,7 @@ impl Delegate {
         if let Some(timer) = model.timer.take() {
             timer.invalidate();
             if let Some(worker) = model.worker.borrow().as_ref() {
-                let result = worker.stop_sample();
+                let result = worker.scroll().stop_sample();
                 if let Some(panel) = model.panel.borrow().as_ref() {
                     panel.results(result);
                 }

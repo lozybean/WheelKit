@@ -138,7 +138,7 @@ pub fn summary(rounds: &[Round]) -> Result<String, &'static str> {
     let swift = stats(&rounds[0], &rounds[3]);
     let rust = stats(&rounds[1], &rounds[2]);
     let mut text = String::from(
-        "# WheelKit 同机对测\n\n两版各 1,920 次滚动，方向与步长全部正确。差值为 Rust 减去 Swift，负数表示 Rust 数值更低。\n\n| 指标 | Swift | Rust | 差值 |\n|---|---:|---:|---:|\n",
+        "# WheelKit 同机对测\n\n两版各 1,920 次滚动，方向与步长全部正确。差值为 Rust 减去 Swift，相对变化以 Swift 为基准。负数表示 Rust 数值更低，空闲 CPU 接近零时请看绝对差值。\n\n| 指标 | Swift | Rust | 差值 | 相对变化 |\n|---|---:|---:|---:|---:|\n",
     );
     let labels = [
         "空闲 CPU (%)",
@@ -152,9 +152,14 @@ pub fn summary(rounds: &[Round]) -> Result<String, &'static str> {
         "连续滚动 P95 (μs)",
     ];
     for (i, (a, b)) in swift.iter().zip(rust).enumerate() {
+        let change = if *a < 0.001 {
+            "—".to_string()
+        } else {
+            format!("{:+.1}%", (b - a) / a * 100.)
+        };
         writeln!(
             text,
-            "| {} | {:.3} | {:.3} | {:+.3} |",
+            "| {} | {:.3} | {:.3} | {:+.3} | {change} |",
             labels[i],
             a,
             b,
@@ -222,7 +227,7 @@ mod tests {
         let mut rounds: Vec<_> = (0..4).map(|_| fixture()).collect();
         rounds[1].busy.wall_s = 30.;
         let text = summary(&rounds).unwrap();
-        assert!(text.contains("滚动 CPU (%) | 1.000 | 0.500 | -0.500"));
+        assert!(text.contains("滚动 CPU (%) | 1.000 | 0.500 | -0.500 | -50.0%"));
         assert!(text.contains("首格 P50 (μs) | 320.000"));
         assert!(text.contains("连续滚动 P95 (μs) | 210.000"));
         assert_eq!(
