@@ -3,6 +3,7 @@
 .DS_Store
 
 # Local signing and personal environment
+signing-2.0.1
 .signing-identity
 .env
 .env.*
